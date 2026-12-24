@@ -1,0 +1,219 @@
+
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WILD EARTH</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050908;color:white;font-family:Arial,Tahoma;overflow:hidden}
+canvas{display:block}
+#intro,#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;text-align:center;flex-direction:column}
+#intro{background:radial-gradient(ellipse at center,#203d34,#050908 75%);animation:bg 5s ease}
+@keyframes bg{from{opacity:0}to{opacity:1}}
+.logo{font-size:clamp(38px,9vw,78px);font-weight:900;letter-spacing:7px;text-shadow:0 0 25px #77c99a;animation:logo 2s forwards}
+@keyframes logo{from{opacity:0;transform:scale(.7);letter-spacing:20px}to{opacity:1;transform:scale(1);letter-spacing:7px}}
+.creator{font-size:clamp(22px,6vw,42px);font-weight:900;letter-spacing:13px;color:#c5d8c8;margin-top:22px;animation:creator 3s forwards}
+@keyframes creator{0%,30%{opacity:0;transform:translateY(15px)}100%{opacity:1;transform:translateY(0)}}
+.small{color:#a7b5aa;letter-spacing:5px;font-size:11px;margin-top:15px}
+#menu{display:none;background:linear-gradient(90deg,#06130eea,#06130e55),url('https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1600&q=85') center/cover}
+#menu h1{font-size:clamp(40px,10vw,75px);letter-spacing:5px;text-shadow:0 0 25px #000;margin-bottom:0}
+#menu p{letter-spacing:5px;color:#c7e2ca}
+.menuButtons{display:flex;flex-direction:column;gap:12px;margin-top:35px;width:230px}
+button{border:1px solid #a6c5a5;background:#102b20dd;color:white;padding:15px;border-radius:4px;font-size:15px;font-weight:bold}
+button:active{background:#527d54}
+#hud{position:fixed;top:10px;left:10px;z-index:5;background:#10251dcc;padding:10px;border-radius:10px;width:155px;font-size:11px;display:none}
+.bar{height:6px;background:#555;margin:5px 0 9px;border-radius:8px;overflow:hidden}
+.fill{height:100%;background:#79d67c;width:100%}
+#controls{position:fixed;bottom:15px;left:15px;right:15px;z-index:6;display:none;justify-content:space-between;align-items:end}
+#stick{width:120px;height:120px;border-radius:50%;background:#ffffff33;border:2px solid #ffffff88;position:relative;touch-action:none}
+#knob{width:46px;height:46px;border-radius:50%;background:#ffffffbb;position:absolute;left:35px;top:35px}
+.buttons{display:flex;flex-direction:column;gap:8px;align-items:end}
+.buttons button{padding:11px;font-size:12px}
+#message{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);z-index:8;background:#10251dcc;padding:9px;border-radius:8px;font-size:12px;display:none;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div id="intro">
+ <div class="logo">WILD EARTH</div>
+ <div class="small">A WORLD WITHOUT LIMITS</div>
+ <div class="creator">ARSH</div>
+ <div class="small">PRESENTS</div>
+</div>
+
+<div id="menu">
+ <h1>WILD EARTH</h1>
+ <p>EXPLORE • SURVIVE • DISCOVER</p>
+ <div class="menuButtons">
+  <button id="start">شروع بازی</button>
+  <button id="about">درباره بازی</button>
+ </div>
+ <div class="small">CREATED BY ARSH</div>
+</div>
+
+<div id="hud">
+ <b>🌲 WILD EARTH</b>
+ <div>❤️ سلامتی</div><div class="bar"><div id="health" class="fill"></div></div>
+ <div>🍖 گرسنگی</div><div class="bar"><div id="food" class="fill"></div></div>
+ <div>💧 تشنگی</div><div class="bar"><div id="water" class="fill"></div></div>
+ <div>⚡ انرژی</div><div class="bar"><div id="energy" class="fill"></div></div>
+ <div id="wood">🪵 چوب: 0</div>
+</div>
+
+<div id="message"></div>
+<div id="controls">
+ <div id="stick"><div id="knob"></div></div>
+ <div class="buttons">
+  <button id="view">🔄 تغییر دوربین</button>
+  <button id="run">🏃 دویدن</button>
+  <button id="collect">🪵 جمع‌آوری چوب</button>
+ </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const intro=document.getElementById('intro');
+const menu=document.getElementById('menu');
+const hud=document.getElementById('hud');
+const controls=document.getElementById('controls');
+
+setTimeout(()=>{
+ intro.style.transition='opacity 1s';
+ intro.style.opacity=0;
+ setTimeout(()=>{intro.style.display='none';menu.style.display='flex'},1000);
+},5000);
+
+document.getElementById('about').onclick=()=>alert('WILD EARTH\\nCreated by ARSH\\nAn open-world survival adventure.');
+
+let started=false;
+document.getElementById('start').onclick=()=>{
+ menu.style.display='none';
+ hud.style.display='block';
+ controls.style.display='flex';
+ started=true;
+ say('به دنیای WILD EARTH خوش آمدی!');
+};
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc9df);
+scene.fog=new THREE.Fog(0x9bc9df,35,150);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xcceaff,0x45613a,2));
+const sun=new THREE.DirectionalLight(0xffedc4,2);
+sun.position.set(-35,60,30);sun.castShadow=true;scene.add(sun);
+
+function heightAt(x,z){return Math.sin(x*.035)*2+Math.cos(z*.04)*2+Math.sin((x+z)*.025)*2}
+const geo=new THREE.PlaneGeometry(500,500,100,100);
+const pos=geo.attributes.position;
+for(let i=0;i<pos.count;i++){
+ let x=pos.getX(i),z=pos.getY(i);
+ pos.setZ(i,heightAt(x,z));
+}
+geo.computeVertexNormals();
+const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x527b3d,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const trees=[];
+function makeTree(x,z){
+ const group=new THREE.Group();group.position.set(x,heightAt(x,z),z);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,2.5,7),new THREE.MeshStandardMaterial({color:0x654329}));
+ trunk.position.y=1.25;trunk.castShadow=true;group.add(trunk);
+ for(let i=0;i<3;i++){
+  const leaf=new THREE.Mesh(new THREE.ConeGeometry(1.5-i*.25,2.5,8),new THREE.MeshStandardMaterial({color:i===0?0x285c32:0x347640}));
+  leaf.position.y=2.3+i*.9;leaf.castShadow=true;group.add(leaf);
+ }
+ scene.add(group);trees.push(group);
+}
+for(let i=0;i<260;i++){
+ let x=(Math.random()-.5)*230,z=(Math.random()-.5)*230;
+ if(Math.hypot(x,z)>9)makeTree(x,z);
+}
+for(let i=0;i<70;i++){
+ let x=(Math.random()-.5)*200,z=(Math.random()-.5)*200;
+ const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random(),1),new THREE.MeshStandardMaterial({color:0x777b76}));
+ rock.position.set(x,heightAt(x,z)+.3,z);rock.scale.y=.7;rock.castShadow=true;scene.add(rock);
+}
+const lake=new THREE.Mesh(new THREE.CircleGeometry(17,64),new THREE.MeshStandardMaterial({color:0x268eb0,roughness:.2}));
+lake.rotation.x=-Math.PI/2;lake.position.set(30,heightAt(30,20)+.1,20);scene.add(lake);
+
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.45,.9,5,8),new THREE.MeshStandardMaterial({color:0x344c3a}));
+body.position.y=1.05;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,16),new THREE.MeshStandardMaterial({color:0xc99b72}));
+head.position.y=1.9;head.castShadow=true;player.add(head);
+scene.add(player);player.position.set(0,heightAt(0,0),0);
+
+let firstPerson=false,running=false,wood=0;
+let health=100,food=100,water=100,energy=100;
+let moveX=0,moveZ=0,dragging=false,yaw=0,lastX=0;
+function say(t){const m=document.getElementById('message');m.textContent=t;m.style.display='block';setTimeout(()=>m.style.display='none',2200)}
+document.getElementById('view').onclick=()=>{
+ firstPerson=!firstPerson;body.visible=!firstPerson;head.visible=!firstPerson;
+ say(firstPerson?'نمای اول شخص':'نمای سوم شخص');
+};
+document.getElementById('run').onclick=()=>running=!running;
+document.getElementById('collect').onclick=()=>{
+ let nearest=null,dist=5;
+ for(const t of trees){const d=t.position.distanceTo(player.position);if(d<dist){dist=d;nearest=t}}
+ if(nearest){scene.remove(nearest);trees.splice(trees.indexOf(nearest),1);wood+=2;document.getElementById('wood').textContent='🪵 چوب: '+wood;say('۲ واحد چوب جمع کردی!')}
+ else say('به یک درخت نزدیک شو');
+};
+
+const stick=document.getElementById('stick'),knob=document.getElementById('knob');
+stick.addEventListener('pointerdown',e=>{dragging=true;stick.setPointerCapture(e.pointerId);updateStick(e)});
+stick.addEventListener('pointermove',e=>{if(dragging)updateStick(e)});
+stick.addEventListener('pointerup',resetStick);
+stick.addEventListener('pointercancel',resetStick);
+function updateStick(e){
+ const r=stick.getBoundingClientRect();
+ let x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2);
+ const len=Math.hypot(x,y),max=38;if(len>max){x=x/len*max;y=y/len*max}
+ knob.style.left=35+x+'px';knob.style.top=35+y+'px';moveX=x/max;moveZ=y/max;
+}
+function resetStick(){dragging=false;moveX=0;moveZ=0;knob.style.left='35px';knob.style.top='35px'}
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientY<innerHeight-150)lastX=e.clientX});
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(e.buttons===1&&e.clientY<innerHeight-150){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}
+});
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);
+ if(started){
+  const speed=running&&energy>1?10:5;
+  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const direction=forward.multiplyScalar(-moveZ).add(right.multiplyScalar(moveX));
+  if(direction.length()>0){
+   direction.normalize();player.position.addScaledVector(direction,speed*dt);
+   player.rotation.y=Math.atan2(direction.x,direction.z);
+  }
+  player.position.y=heightAt(player.position.x,player.position.z);
+  if(running&&direction.length()>0)energy=Math.max(0,energy-9*dt);
+  else energy=Math.min(100,energy+5*dt);
+  food=Math.max(0,food-.12*dt);water=Math.max(0,water-.2*dt);
+  if(food<15||water<15)health=Math.max(0,health-.5*dt);
+  for(const [id,val] of [['health',health],['food',food],['water',water],['energy',energy]])
+   document.getElementById(id).style.width=val+'%';
+  camera.position.lerp(new THREE.Vector3(player.position.x+Math.sin(yaw)*(firstPerson?0:7),player.position.y+(firstPerson?2:3.5),player.position.z+Math.cos(yaw)*(firstPerson?0:7)),.12);
+  camera.lookAt(player.position.x,player.position.y+1.5,player.position.z);
+ }
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
