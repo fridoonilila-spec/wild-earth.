@@ -1,6 +1,440 @@
-<!DOCTYPE html>
+
+<!doctype html>
 <html lang="fa">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#14251b">
 <title>WILD EARTH — ARSH</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#14251b;font-family:Tahoma,Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%;background:#345b39}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;color:#fff;pointer-events:none;text-shadow:0 1px 3px #000}
+.box{background:#102018dd;border:1px solid #ffffff44;border-radius:12px;padding:8px 10px;font-size:12px}
+.bars{display:flex;gap:8px}
+.bar{width:58px;height:7px;background:#ffffff44;border-radius:8px;overflow:hidden;margin-top:5px}
+.fill{height:100%;width:100%;background:#72d18a}
+.label{font-size:10px}
+#controls{position:fixed;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#stick{width:112px;height:112px;border-radius:50%;border:2px solid #ffffff77;background:#10201866;position:relative;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:44px;height:44px;left:32px;top:32px;border-radius:50%;background:#ffffff99;border:2px solid white}
+.buttons{display:grid;grid-template-columns:repeat(2,65px);gap:7px;pointer-events:auto}
+button{border:1px solid #ffffff66;background:#102018e8;color:white;border-radius:12px;min-height:48px;font-weight:bold;font-size:11px;padding:5px}
+button:active{background:#477b52}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(#0b1713dd,#0b1713f5);color:white;text-align:center}
+.card{width:min(440px,100%);padding:24px;border:1px solid #ffffff44;border-radius:20px;background:#14251bf2}
+.logo{font-size:clamp(28px,7vw,46px);font-weight:900;letter-spacing:2px;color:#d9e8c9}
+.credit{font-size:11px;letter-spacing:4px;color:#a8c1a8;margin:8px 0 20px}
+.card p{font-size:13px;line-height:2;color:#d8e2d7}
+.card button{width:100%;background:#397448;min-height:50px;font-size:15px;margin-top:10px}
+#message{position:fixed;bottom:145px;left:50%;transform:translateX(-50%);background:#102018e8;color:white;padding:8px 12px;border-radius:10px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+#rotate{display:none;position:fixed;inset:0;z-index:5;background:#14251b;color:white;align-items:center;justify-content:center;text-align:center;padding:25px}
+@media(orientation:portrait) and (max-width:700px){#rotate{display:flex}}
+@media(max-height:420px){#stick{width:90px;height:90px}#knob{left:23px;top:23px;width:40px;height:40px}.buttons{grid-template-columns:repeat(2,58px)}button{min-height:42px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div class="box">
+  <b>WILD EARTH</b>
+  <div id="daytime">روز ۱ · 08:00</div>
+  <div id="items">چوب: 0 | سنگ: 0 | غذا: 0</div>
+ </div>
+ <div class="box bars">
+  <div><span class="label">سلامتی</span><div class="bar"><div class="fill" id="hp"></div></div></div>
+  <div><span class="label">گرسنگی</span><div class="bar"><div class="fill" id="foodbar"></div></div></div>
+  <div><span class="label">تشنگی</span><div class="bar"><div class="fill" id="waterbar"></div></div></div>
+ </div>
+</div>
+
+<div id="controls">
+ <div id="stick"><div id="knob"></div></div>
+ <div class="buttons">
+  <button id="gather">جمع‌آوری</button>
+  <button id="eat">خوردن غذا</button>
+  <button id="view">نمای دوربین</button>
+  <button id="rest">استراحت</button>
+ </div>
+</div>
+
+<div id="message"></div>
+<div id="rotate">برای تجربه بهتر، گوشی را افقی بچرخانید ↻</div>
+
+<div id="menu">
+ <div class="card">
+  <div class="logo">WILD EARTH</div>
+  <div class="credit">SURVIVAL · ARSH</div>
+  <p>در طبیعت زنده بمان، منابع جمع کن و مراقب سلامتی، گرسنگی و تشنگی باش.</p>
+  <button id="start">شروع بازی</button>
+  <div style="font-size:10px;color:#aab9aa;margin-top:12px">نسخه آزمایشی آفلاین</div>
+ </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+
+let w=0,h=0,dpr=1,started=false,last=0;
+let player={x:0,z:0};
+let hp=100,hunger=100,thirst=100;
+let wood=0,stone=0,berries=0,day=1,clock=480;
+let firstPerson=false;
+let moveX=0,moveY=0,joyOn=false,toastTimer=0;
+const objects=[];
+
+function resize(){
+ dpr=Math.min(window.devicePixelRatio||1,2);
+ w=window.innerWidth;
+ h=window.innerHeight;
+ canvas.width=Math.floor(w*dpr);
+ canvas.height=Math.floor(h*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+resize();
+
+function random(min,max){return min+Math.random()*(max-min)}
+
+for(let i=0;i<100;i++){
+ let r=Math.random();
+ objects.push({
+  x:random(-1100,1100),
+  z:random(-1100,1100),
+  type:r<.58?'tree':r<.82?'rock':'bush',
+  size:random(.8,1.25),
+  gone:false
+ });
+}
+
+function notify(text){
+ const el=$('message');
+ el.textContent=text;
+ el.style.opacity='1';
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>el.style.opacity='0',1700);
+}
+
+function hud(){
+ $('hp').style.width=hp+'%';
+ $('foodbar').style.width=hunger+'%';
+ $('waterbar').style.width=thirst+'%';
+ $('items').textContent='چوب: '+wood+' | سنگ: '+stone+' | غذا: '+berries;
+
+ let hh=String(Math.floor(clock/60)%24).padStart(2,'0');
+ let mm=String(Math.floor(clock%60)).padStart(2,'0');
+ $('daytime').textContent='روز '+day+' · '+hh+':'+mm;
+}
+
+function position(o){
+ let dx=o.x-player.x;
+ let dz=o.z-player.z;
+ let scale=Math.max(.35,1.1-dz/2300);
+ return {
+  x:w/2+dx*scale*.72,
+  y:h*.53+dz*scale*.35,
+  s:scale*o.size
+ };
+}
+
+function ground(){
+ let g=ctx.createLinearGradient(0,0,0,h);
+ g.addColorStop(0,'#1c3829');
+ g.addColorStop(.35,'#31583a');
+ g.addColorStop(1,'#557644');
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,w,h);
+
+ ctx.strokeStyle='#ffffff0b';
+ ctx.lineWidth=1;
+
+ for(let z=-900;z<1300;z+=110){
+  let p=position({x:0,z});
+  ctx.beginPath();
+  ctx.moveTo(0,p.y);
+  ctx.lineTo(w,p.y);
+  ctx.stroke();
+ }
+
+ for(let x=-1100;x<=1100;x+=110){
+  let p=position({x,z:0});
+  ctx.beginPath();
+  ctx.moveTo(p.x,h*.25);
+  ctx.lineTo(w/2+(p.x-w/2)*2,h);
+  ctx.stroke();
+ }
+}
+
+function drawObject(o){
+ let p=position(o);
+ let s=p.s;
+
+ if(p.x<-80||p.x>w+80||p.y<-100||p.y>h+80)return;
+
+ ctx.save();
+ ctx.translate(p.x,p.y);
+
+ if(o.type==='tree'){
+  ctx.fillStyle='#563a27';
+  ctx.fillRect(-5*s,-30*s,10*s,32*s);
+
+  ctx.fillStyle='#17442b';
+  ctx.beginPath();
+  ctx.arc(0,-42*s,22*s,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='#28603a';
+  ctx.beginPath();
+  ctx.arc(-10*s,-48*s,13*s,0,Math.PI*2);
+  ctx.arc(11*s,-49*s,14*s,0,Math.PI*2);
+  ctx.fill();
+
+ }else if(o.type==='rock'){
+  ctx.fillStyle='#858b80';
+  ctx.beginPath();
+  ctx.moveTo(-15*s,0);
+  ctx.lineTo(-12*s,-13*s);
+  ctx.lineTo(0,-20*s);
+  ctx.lineTo(16*s,-9*s);
+  ctx.lineTo(14*s,0);
+  ctx.closePath();
+  ctx.fill();
+
+ }else{
+  ctx.fillStyle='#397044';
+  ctx.beginPath();
+  ctx.ellipse(0,-5*s,18*s,10*s,0,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='#c95345';
+  ctx.beginPath();
+  ctx.arc(-5*s,-11*s,3*s,0,Math.PI*2);
+  ctx.arc(7*s,-9*s,3*s,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ ctx.restore();
+}
+
+function playerDraw(){
+ if(firstPerson){
+  ctx.strokeStyle='#c5aa86';
+  ctx.lineWidth=6;
+  ctx.beginPath();
+  ctx.moveTo(w/2-24,h);
+  ctx.lineTo(w/2-9,h-65);
+  ctx.moveTo(w/2+24,h);
+  ctx.lineTo(w/2+9,h-65);
+  ctx.stroke();
+  return;
+ }
+
+ let x=w/2,y=h*.57;
+ ctx.fillStyle='#0005';
+ ctx.beginPath();
+ ctx.ellipse(x,y+17,14,6,0,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle='#293e33';
+ ctx.fillRect(x-9,y-12,18,26);
+
+ ctx.fillStyle='#c69b75';
+ ctx.beginPath();
+ ctx.arc(x,y-21,8,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle='#17251e';
+ ctx.fillRect(x-8,y-28,16,6);
+
+ ctx.strokeStyle='#1b2822';
+ ctx.lineWidth=5;
+ ctx.beginPath();
+ ctx.moveTo(x-5,y+10);
+ ctx.lineTo(x-8,y+22);
+ ctx.moveTo(x+5,y+10);
+ ctx.lineTo(x+8,y+22);
+ ctx.stroke();
+}
+
+function render(){
+ ground();
+ objects.filter(o=>!o.gone).sort((a,b)=>b.z-a.z).forEach(drawObject);
+ playerDraw();
+}
+
+function gather(){
+ let chosen=null,dist=100;
+
+ for(const o of objects){
+  if(o.gone)continue;
+  let d=Math.hypot(o.x-player.x,o.z-player.z);
+  if(d<dist){dist=d;chosen=o}
+ }
+
+ if(!chosen){
+  notify('منبعی نزدیکت نیست؛ حرکت کن');
+  return;
+ }
+
+ chosen.gone=true;
+
+ if(chosen.type==='tree'){
+  wood+=3;
+  notify('۳ واحد چوب جمع کردی');
+ }else if(chosen.type==='rock'){
+  stone+=2;
+  notify('۲ واحد سنگ جمع کردی');
+ }else{
+  berries+=2;
+  notify('۲ میوه وحشی پیدا کردی');
+ }
+
+ hud();
+}
+
+$('gather').addEventListener('click',gather);
+
+$('eat').addEventListener('click',()=>{
+ if(berries<1){notify('غذایی نداری');return}
+ berries--;
+ hunger=Math.min(100,hunger+30);
+ notify('غذا خوردی');
+ hud();
+});
+
+$('view').addEventListener('click',()=>{
+ firstPerson=!firstPerson;
+ $('view').textContent=firstPerson?'نمای سوم‌شخص':'نمای اول‌شخص';
+ notify(firstPerson?'نمای اول‌شخص':'نمای سوم‌شخص');
+});
+
+$('rest').addEventListener('click',()=>{
+ if(hunger<15||thirst<15){
+  notify('اول غذا و آب پیدا کن');
+  return;
+ }
+ clock+=90;
+ hp=Math.min(100,hp+8);
+ hunger=Math.max(0,hunger-8);
+ thirst=Math.max(0,thirst-12);
+ notify('استراحت کردی');
+ hud();
+});
+
+const stick=$('stick');
+const knob=$('knob');
+
+function joyMove(e){
+ let r=stick.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+ let len=Math.hypot(dx,dy);
+ let max=34;
+
+ if(len>max){
+  dx=dx/len*max;
+  dy=dy/len*max;
+ }
+
+ moveX=dx/max;
+ moveY=dy/max;
+ knob.style.transform='translate('+dx+'px,'+dy+'px)';
+}
+
+stick.addEventListener('pointerdown',e=>{
+ joyOn=true;
+ stick.setPointerCapture(e.pointerId);
+ joyMove(e);
+});
+
+stick.addEventListener('pointermove',e=>{
+ if(joyOn)joyMove(e);
+});
+
+function joyEnd(){
+ joyOn=false;
+ moveX=0;
+ moveY=0;
+ knob.style.transform='translate(0,0)';
+}
+
+stick.addEventListener('pointerup',joyEnd);
+stick.addEventListener('pointercancel',joyEnd);
+
+const keys={};
+
+window.addEventListener('keydown',e=>{
+ keys[e.key.toLowerCase()]=true;
+});
+
+window.addEventListener('keyup',e=>{
+ keys[e.key.toLowerCase()]=false;
+});
+
+$('start').addEventListener('click',()=>{
+ $('menu').style.display='none';
+ started=true;
+ last=performance.now();
+ notify('برای حرکت از دسته سمت چپ استفاده کن');
+});
+
+function loop(now){
+ let dt=Math.min((now-last)/1000,.05);
+ last=now;
+
+ if(started){
+  let x=moveX+
+   (keys.d||keys.arrowright?1:0)-
+   (keys.a||keys.arrowleft?1:0);
+
+  let y=moveY+
+   (keys.s||keys.arrowdown?1:0)-
+   (keys.w||keys.arrowup?1:0);
+
+  let len=Math.hypot(x,y);
+
+  if(len>1){x/=len;y/=len}
+
+  player.x+=x*145*dt;
+  player.z+=y*145*dt;
+
+  clock+=dt*1.2;
+
+  while(clock>=1440){
+   clock-=1440;
+   day++;
+  }
+
+  hunger=Math.max(0,hunger-dt*.32);
+  thirst=Math.max(0,thirst-dt*.5);
+
+  if(hunger===0||thirst===0){
+   hp=Math.max(0,hp-dt*2);
+  }
+
+  if(hp<=0){
+   started=false;
+   $('menu').style.display='flex';
+   $('menu').querySelector('p').textContent=
+    'این بار زنده نماندی. دوباره تلاش کن و منابع را زودتر جمع کن.';
+   $('start').textContent='شروع دوباره';
+  }
+
+  hud();
+ }
+
+ render();
+ requestAnimationFrame(loop);
+}
+
+hud();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
